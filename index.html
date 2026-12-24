@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ХимЛаб — опрос</title>
+<style>
+  :root{--bg:#090a1c;--card:#14152e;--line:#2c2e55;--text:#f5f6ff;--soft:#c9cdf0;--muted:#8f94c4;--mint:#2ef2c2;--violet:#8b6bff;--pink:#ff4d9d}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:radial-gradient(60rem 40rem at 100% 0,#2a1f6666,transparent 60%),radial-gradient(40rem 30rem at 0 100%,#10505a55,transparent 60%),var(--bg);
+       color:var(--text);font:17px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;min-height:100vh;padding:20px 14px 48px}
+  main{max-width:640px;margin:0 auto}
+  [hidden]{display:none!important}
+  h1{font-size:34px;letter-spacing:.3px}
+  h1 b{color:var(--mint)}
+  h2{font-size:22px;margin:22px 0 6px}
+  .lead{color:var(--soft);margin-top:4px}
+  .note{color:var(--muted);font-size:14px}
+  a{color:var(--mint)}
+  .card,fieldset{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:14px}
+  fieldset{min-width:0}
+  legend{float:left;width:100%;font-weight:600;margin-bottom:6px}
+  legend+*{clear:both}
+  .hint{color:var(--muted);font-size:14px;margin-bottom:12px}
+  .opts{display:flex;flex-wrap:wrap;gap:8px;padding-top:6px}
+  .opts label{cursor:pointer}
+  .opts input{position:absolute;opacity:0;pointer-events:none}
+  .opts span{display:block;border:1px solid var(--line);border-radius:14px;padding:11px 16px;background:#0e0f24;user-select:none}
+  .opts input:checked+span{background:var(--mint);border-color:var(--mint);color:#04211b;font-weight:600}
+  .opts input:focus-visible+span{outline:2px solid var(--violet);outline-offset:2px}
+  .scale{display:grid;grid-template-columns:repeat(5,1fr)}
+  .scale span{text-align:center;padding:13px 0;font-size:19px}
+  textarea,#result{width:100%;background:#0e0f24;color:var(--text);border:1px solid var(--line);border-radius:14px;padding:12px;font:inherit;resize:vertical}
+  textarea{min-height:90px;margin-top:6px}
+  #result{min-height:250px;font-size:15px;margin-top:12px}
+  .btn{display:block;width:100%;border:0;border-radius:16px;padding:16px;margin-top:14px;font:600 18px/1.2 inherit;font-family:inherit;cursor:pointer;
+       text-align:center;text-decoration:none;background:linear-gradient(90deg,var(--mint),#5bb8ff);color:#04112b}
+  .btn.ghost{background:var(--card);border:1px solid var(--line);color:var(--text)}
+  .btn:disabled{opacity:.6;cursor:default}
+  .miss{border-color:var(--pink)}
+  #error{color:var(--pink);margin-top:14px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+  <h1>Хим<b>Лаб</b></h1>
+  <p class="lead">Опрос · анонимно, около 2 минут. Имя писать не нужно.</p>
+
+  <section id="choose" hidden>
+    <h2>Выберите анкету</h2>
+    <a class="btn" href="?a=do">Анкета «до» — перед уроком</a>
+    <a class="btn ghost" href="?a=posle">Анкета «после» — после урока</a>
+  </section>
+
+  <form id="form" novalidate hidden>
+    <h2 id="title"></h2>
+    <p class="note" id="sitelink" hidden>Сайт «ХимЛаб»: <a href="https://soyarkulovumed-dev.github.io/himlab/" target="_blank" rel="noopener">открыть</a></p>
+    <div id="questions"></div>
+    <p id="error" role="alert" hidden>Ответьте, пожалуйста, на вопросы в розовой рамке.</p>
+    <button class="btn" id="submit" type="submit">Готово</button>
+  </form>
+
+  <section id="done" class="card" hidden>
+    <h2 id="doneTitle" style="margin-top:0"></h2>
+    <p id="doneText" class="lead"></p>
+    <div id="manual" hidden>
+      <button class="btn" id="share" type="button" hidden>Отправить ответы</button>
+      <a class="btn" id="tg" target="_blank" rel="noopener">Отправить в Telegram</a>
+      <a class="btn ghost" id="wa" target="_blank" rel="noopener">Отправить в WhatsApp</a>
+      <button class="btn ghost" id="copy" type="button">Скопировать ответы</button>
+      <textarea id="result" readonly aria-label="Ваши ответы"></textarea>
+    </div>
+  </section>
+</main>
+
+<script>
+// Куда присылать ответы автоматически (идентификатор формы formsubmit.co). Пусто — респондент отправляет ответы сам.
+const ENDPOINT = '';
+const SITE = 'https://soyarkulovumed-dev.github.io/himlab/';
+
+const SURVEYS = {
+  do: { name: 'до', title: 'Анкета «до» — перед уроком', q: [
+    { s: 'Интерес к химии', t: 'Насколько тебе интересна химия?', h: '1 — совсем неинтересна … 5 — очень интересна', type: 'scale' },
+    { s: 'Знания по химии', t: 'Как ты оцениваешь свои знания по химии?', h: 'от 1 до 5', type: 'scale' },
+    { s: 'Трудности', t: 'Что вызывает больше всего трудностей?', h: 'можно несколько', type: 'many', none: 'ничего не трудно',
+      o: ['формулы и уравнения реакций', 'расчётные задачи', 'таблица Менделеева', 'запоминание свойств веществ', 'органическая химия', 'ничего не трудно'] },
+    { s: 'Наглядность', t: 'Хватает ли на уроках наглядности (опытов, моделей, видео)?', type: 'one', o: ['да', 'частично', 'нет'] },
+    { s: 'Интернет-ресурсы', t: 'Пользуешься ли ты интернет-ресурсами для учёбы по химии?', type: 'one', o: ['часто', 'иногда', 'нет'] },
+    { s: 'Что сделало бы уроки интереснее', t: 'Что сделало бы уроки интереснее?', h: 'можно несколько', type: 'many', none: 'ничего не нужно',
+      o: ['виртуальные опыты', '3D-модели, которые можно вращать', 'интерактивные таблицы', 'видео и анимации', 'игры и тесты', 'ничего не нужно'] },
+    { s: 'Нужен интерактивный сайт', t: 'Хотел(а) бы ты, чтобы на уроках химии использовался интерактивный сайт?', type: 'one', o: ['да', 'скорее да', 'скорее нет', 'нет'] },
+    { s: 'Понятность темы урока', t: 'Насколько тебе понятна тема сегодняшнего урока?', h: '1 — совсем не понятна … 5 — всё понятно', type: 'scale' }
+  ]},
+  posle: { name: 'после', title: 'Анкета «после» — после урока', q: [
+    { s: 'Интерес к химии', t: 'Насколько тебе интересна химия теперь?', h: 'от 1 до 5', type: 'scale' },
+    { s: 'Урок с сайтом', t: 'Насколько интересным был урок с сайтом «ХимЛаб»?', h: 'от 1 до 5', type: 'scale' },
+    { s: 'Понравились разделы', t: 'Какие разделы тебе понравились?', h: 'можно несколько', type: 'many',
+      o: ['таблица Менделеева (3D-атом)', '3D-модели молекул и кристаллических решёток', 'виртуальная лаборатория', 'уравнивание реакций на весах'] },
+    { s: 'Тема стала понятнее', t: 'Стала ли тема урока понятнее благодаря сайту?', type: 'one', o: ['да', 'немного', 'нет'] },
+    { s: 'Удобство сайта', t: 'Было ли удобно пользоваться сайтом?', h: 'от 1 до 5', type: 'scale' },
+    { s: 'Пользоваться дома', t: 'Хотел(а) бы ты пользоваться сайтом дома для подготовки?', type: 'one', o: ['да', 'может быть', 'нет'] },
+    { s: 'Что улучшить', t: 'Что стоит улучшить или добавить?', h: 'свободный ответ, можно пропустить', type: 'text' },
+    { s: 'Понятность темы урока', t: 'Насколько тебе теперь понятна тема сегодняшнего урока?', h: '1 — совсем не понятна … 5 — всё понятно', type: 'scale' }
+  ]}
+};
+
+const $ = id => document.getElementById(id);
+const kind = new URLSearchParams(location.search).get('a');
+const survey = SURVEYS[kind];
+
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids);
+  return node;
+}
+
+function block(id, title, hint, body) {
+  const set = el('fieldset', { id }, el('legend', { textContent: title }));
+  if (hint) set.append(el('p', { className: 'hint', textContent: hint }));
+  set.append(body);
+  return set;
+}
+
+function choices(name, values, type, cls) {
+  const box = el('div', { className: 'opts' + (cls ? ' ' + cls : '') });
+  values.forEach(v => box.append(el('label', {}, el('input', { type, name, value: v }), el('span', { textContent: v }))));
+  return box;
+}
+
+function build() {
+  $('title').textContent = survey.title;
+  $('sitelink').hidden = kind !== 'posle';
+  const host = $('questions');
+  host.append(block('f-class', 'Класс', '', choices('class', ['8', '9', '10', '11'], 'radio', 'scale')));
+  survey.q.forEach((q, i) => {
+    const name = 'q' + i;
+    let body;
+    if (q.type === 'scale') body = choices(name, ['1', '2', '3', '4', '5'], 'radio', 'scale');
+    else if (q.type === 'text') body = el('textarea', { name, maxLength: 600, ariaLabel: q.t });
+    else body = choices(name, q.o, q.type === 'many' ? 'checkbox' : 'radio');
+    host.append(block('f-' + name, (i + 1) + '. ' + q.t, q.h, body));
+  });
+  $('form').hidden = false;
+}
+
+// «ничего не …» и остальные варианты исключают друг друга
+document.addEventListener('change', e => {
+  const input = e.target;
+  if (!survey || input.name === 'class') { input.closest('fieldset')?.classList.remove('miss'); return; }
+  const q = survey.q[Number(input.name.slice(1))];
+  if (q && q.none && input.checked) {
+    document.getElementsByName(input.name).forEach(other => {
+      if (other !== input && (input.value === q.none || other.value === q.none)) other.checked = false;
+    });
+  }
+  input.closest('fieldset')?.classList.remove('miss');
+});
+
+const picked = name => [...document.getElementsByName(name)].filter(x => x.checked).map(x => x.value);
+
+function collect() {
+  const rows = [['Класс', picked('class').join('')]];
+  const missing = rows[0][1] ? [] : ['f-class'];
+  survey.q.forEach((q, i) => {
+    const name = 'q' + i;
+    const value = q.type === 'text' ? document.getElementsByName(name)[0].value.trim() : picked(name).join('; ');
+    if (!value && q.type !== 'text') missing.push('f-' + name);
+    rows.push([(i + 1) + '. ' + q.s, value || '—']);
+  });
+  return { rows, missing };
+}
+
+const asText = rows => 'ХимЛаб · анкета «' + survey.name + '»\n' + rows.map(r => r[0] + ': ' + r[1]).join('\n');
+
+function finish(title, message, manualText) {
+  $('form').hidden = true;
+  $('done').hidden = false;
+  $('doneTitle').textContent = title;
+  $('doneText').textContent = message;
+  $('manual').hidden = !manualText;
+  if (manualText) {
+    const page = location.protocol.startsWith('http') ? location.href : SITE;
+    $('result').value = manualText;
+    $('tg').href = 'https://t.me/share/url?url=' + encodeURIComponent(page) + '&text=' + encodeURIComponent(manualText);
+    $('wa').href = 'https://wa.me/?text=' + encodeURIComponent(manualText);
+    $('share').hidden = !navigator.share;
+    $('share').onclick = () => navigator.share({ text: manualText }).catch(() => {});
+    $('copy').onclick = async () => {
+      try { await navigator.clipboard.writeText(manualText); }
+      catch { $('result').select(); document.execCommand('copy'); }
+      $('copy').textContent = 'Скопировано';
+    };
+  }
+  window.scrollTo(0, 0);
+}
+
+function manual(text) {
+  finish('Остался один шаг', 'Отправьте ответы тому, кто прислал вам ссылку: без этого они не дойдут.', text);
+}
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const { rows, missing } = collect();
+  document.querySelectorAll('fieldset').forEach(f => f.classList.toggle('miss', missing.includes(f.id)));
+  $('error').hidden = !missing.length;
+  if (missing.length) { $(missing[0]).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  const text = asText(rows);
+  if (!ENDPOINT) { manual(text); return; }
+  $('submit').disabled = true;
+  $('submit').textContent = 'Отправляем…';
+  try {
+    const res = await fetch('https://formsubmit.co/ajax/' + ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ _subject: 'ХимЛаб: анкета «' + survey.name + '»', _template: 'table', ...Object.fromEntries(rows) })
+    });
+    const data = await res.json();
+    if (!res.ok || String(data.success) !== 'true') throw new Error();
+    finish('Спасибо!', 'Ответы отправлены.', '');
+  } catch {
+    manual(text);
+  }
+});
+
+if (survey) build(); else $('choose').hidden = false;
+</script>
+</body>
+</html>
